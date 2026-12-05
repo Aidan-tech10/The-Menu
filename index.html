@@ -64,12 +64,12 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money = n => "$" + Number(n).toFixed(2);
 const when = d => new Date(d).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
-let client, isAdmin = false, menu = [], mine = [], orders = [], cart = {}, tab = "menu", subs = [], lastUid;
+let client, isAdmin = false, me = null, menu = [], mine = [], orders = [], cart = {}, tab = "menu", subs = [], lastUid;
 
 function toast(m) { const t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3000); }
 async function run(name, args) {
   try { await client.mutation(name, args); return true; }
-  catch (e) { toast(String(e.message).split("Uncaught Error: ").pop().split("\n")[0]); console.error(e); return false; }
+  catch (e) { toast(typeof e.data === "string" ? e.data : String(e.message).split("Uncaught Error: ").pop().replace(/\s+/g, " ").trim().slice(0, 250)); console.error(e); return false; }
 }
 
 async function boot() {
@@ -111,7 +111,9 @@ function start() {
   client.setAuth(async () => Clerk.session ? await Clerk.session.getToken({ template: "convex" }) : null);
   subs.forEach(u => u()); subs = []; mine = []; orders = [];
   const on = (n, f) => subs.push(client.onUpdate(n, {}, f, e => console.error(n, e)));
+  me = null;
   on("menu:list", r => { menu = r; render(); });
+  on("menu:me", r => { me = r; render(); });
   if (Clerk.user) on("orders:mine", r => { mine = r; render(); });
   if (isAdmin) on("orders:all", r => { orders = r; render(); });
   render();
@@ -169,7 +171,8 @@ function viewOrders() {
 }
 
 function viewEdit() {
-  return `<form class="box" id="menuForm"><h2 style="margin-top:0">Dish</h2><input type="hidden" name="id">
+  const check = `<p class="meta">Backend check · connected to ${esc(CONFIG.CONVEX_URL.replace("https://", "").split(".")[0])} · ${me ? (me.signedIn ? "signed in" : "NOT signed in") + " · " + (me.admin ? "admin" : "NOT admin") : "checking…"}</p>`;
+  return check + `<form class="box" id="menuForm"><h2 style="margin-top:0">Dish</h2><input type="hidden" name="id">
     <div class="grid"><label>Name<input type="text" name="name" required></label><label>Price<input type="number" name="price" step="0.01" min="0" required></label></div>
     <label>Category<input type="text" name="category" placeholder="Mains, Drinks, Desserts"></label>
     <label>Description<textarea name="description" rows="2"></textarea></label>
